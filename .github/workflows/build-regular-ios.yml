@@ -1,0 +1,21 @@
+name: Build regular iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or branch to build
+        type: string
+        required: true
+        default: development
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: Build iOS IPA
+    uses: ./.github/workflows/package-ios.yml
+    with:
+      snapshot: false
+      ref: ${{ inputs.ref }}
