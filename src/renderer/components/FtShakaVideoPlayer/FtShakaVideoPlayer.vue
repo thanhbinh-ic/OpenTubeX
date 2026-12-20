@@ -13149,6 +13149,11 @@ onMounted(async () => {
     iosFullscreenCleanup = bindIosFullscreen(controls, {
       isEnabled: () => fullWindowEnabled.value,
       setEnabled: (enabled, source) => {
+        // Rotation-driven fullscreen assumes fullscreen means landscape, so
+        // an orientation change in portrait would leave swipe-entered
+        // portrait fullscreen at once. Stay until a swipe down or the
+        // fullscreen button leaves or rotates it.
+        if (!enabled && source === 'rotation' && portraitFullscreenSwipeEntry) return
         // The fullscreen button in swipe-entered portrait fullscreen rotates
         // a wide video to landscape instead of leaving fullscreen. A swipe
         // down still leaves: it clears the flag before toggling.
