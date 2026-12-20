@@ -8,12 +8,12 @@ export function bindIosFullscreen(controls, { isEnabled, setEnabled, canRotate, 
   const restore = overrideShakaMethods(controls, {
     isFullScreenSupported: () => true,
     isFullScreenEnabled: isEnabled,
-    toggleFullScreen: () => setEnabled(!isEnabled()),
+    toggleFullScreen: () => setEnabled(!isEnabled(), 'toggle'),
   })
   const rotate = () => {
     if (!canRotate()) return
     const landscape = orientation.type.includes('landscape')
-    if (landscape !== isEnabled()) setEnabled(landscape)
+    if (landscape !== isEnabled()) setEnabled(landscape, 'rotation')
   }
   orientation?.addEventListener('change', rotate)
   return () => {

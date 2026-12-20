@@ -4168,6 +4168,11 @@ const rotateFullscreenToLandscape = computed(() => {
   return store.getters.getRotateFullscreenToLandscape
 })
 
+// Entering fullscreen with the mobile swipe keeps the phone upright, like
+// YouTube's vertical fullscreen. The fullscreen button still rotates wide
+// videos to landscape when the setting above is on. Cleared on exit.
+let portraitFullscreenSwipeEntry = false
+
 const fullscreenRotationIgnoresSystemLock = computed(() => store.getters.getFullscreenRotationIgnoresSystemLock)
 
 /** @type {import('vue').ComputedRef<boolean>} */
@@ -6368,6 +6373,7 @@ const {
   setShowUiOnPaused,
   showOverlayControls,
   togglePlayerFullScreen: () => {
+    portraitFullscreenSwipeEntry = !isNativeFullscreenActive() && !androidRotationFullscreen
     finishAndroidFullscreenExit(true)
     if (androidRotationFullscreen) {
       exitAndroidRotationFullscreen()
@@ -12679,8 +12685,9 @@ function requestFullscreenOrientation(fullscreen) {
   if (fullscreen && touchControlsLocked.value) return
   // Keep this until exit finishes: unlocking after a preference/metadata
   // change can still have a rotation in flight when fullscreen closes.
-  androidFullscreenRotationRequested ||= shouldRotateFullscreenToLandscape(fullscreen, video.value, rotateFullscreenToLandscape.value, fullscreenAspectRatio.value)
-  return setFullscreenOrientation(fullscreen, video.value, rotateFullscreenToLandscape.value, fullscreenAspectRatio.value).catch(() => {})
+  const rotateToLandscape = rotateFullscreenToLandscape.value && !portraitFullscreenSwipeEntry
+  androidFullscreenRotationRequested ||= shouldRotateFullscreenToLandscape(fullscreen, video.value, rotateToLandscape, fullscreenAspectRatio.value)
+  return setFullscreenOrientation(fullscreen, video.value, rotateToLandscape, fullscreenAspectRatio.value).catch(() => {})
 }
 /** @returns {Promise<void> | undefined} Settles once the native orientation request was applied. */
 function updateFullscreenOrientation(fullscreen) {
@@ -12779,6 +12786,7 @@ async function uncoverAndroidFullscreenEntryAfterUpdate(entered) {
 function fullscreenChangeHandler() {
   const fullscreen = isNativeFullscreenActive()
   const wasFullscreen = isFullscreen.value
+  if (!fullscreen && wasFullscreen) portraitFullscreenSwipeEntry = false
   const retainDuringRotation = !shortsNavigationSuspended.value && isActiveTab.value &&
     wasFullscreen && !fullscreen && process.env.IS_ANDROID &&
     !!androidFullscreenHost && androidFullscreenRotationRequested
@@ -13112,6 +13120,7 @@ onMounted(async () => {
         androidFullscreenEntering = true
         // The rotation hides the entry. Without one, cover it until finishEnter.
         androidFullscreenEntryCovered = window.innerHeight <= window.innerWidth ||
+          portraitFullscreenSwipeEntry ||
           !shouldRotateFullscreenToLandscape(true, video.value, rotateFullscreenToLandscape.value, fullscreenAspectRatio.value)
         await (androidFullscreenEntryCovered ? coverAndroidFullscreenEntry() : prepareAndroidFullscreenRotation()).catch(() => {})
         requestFullscreenOrientation(true)
@@ -13139,7 +13148,18 @@ onMounted(async () => {
     iosCaptionsCleanup = bindIosNativeCaptions(videoElement)
     iosFullscreenCleanup = bindIosFullscreen(controls, {
       isEnabled: () => fullWindowEnabled.value,
-      setEnabled: enabled => events.dispatchEvent(new CustomEvent('setFullWindow', { detail: enabled })),
+      setEnabled: (enabled, source) => {
+        // The fullscreen button in swipe-entered portrait fullscreen rotates
+        // a wide video to landscape instead of leaving fullscreen. A swipe
+        // down still leaves: it clears the flag before toggling.
+        if (!enabled && source === 'toggle' && portraitFullscreenSwipeEntry &&
+          rotateFullscreenToLandscape.value && fullscreenAspectRatio.value > 1) {
+          portraitFullscreenSwipeEntry = false
+          requestFullscreenOrientation(true)
+          return
+        }
+        events.dispatchEvent(new CustomEvent('setFullWindow', { detail: enabled }))
+      },
       canRotate: () => isActiveTab.value && fullscreenOnRotationEnabled.value && videoElement.readyState > 0,
     })
   }
